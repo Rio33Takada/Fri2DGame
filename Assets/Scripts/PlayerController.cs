@@ -4,6 +4,7 @@ using Cysharp.Threading;
 using R3;
 using Cysharp.Threading.Tasks;
 using System.Threading;
+using UnityEngine.UI;
 
 [RequireComponent(typeof(Rigidbody2D))]
 
@@ -29,18 +30,25 @@ public class PlayerController : MonoBehaviour
 
     private bool isAnimating;
 
+    [SerializeField] private Text gameoverText;
+    [SerializeField] private Text gameclearText;
+
     private void Awake()
     {
         rb2d = GetComponent<Rigidbody2D>();
 
         isReverseReserve = false;
         isJumpReserve = false;
+
+        gameoverText.gameObject.SetActive(false);
+        gameclearText.gameObject.SetActive(false);
     }
 
     private void FixedUpdate()
     {
-        Move();
         CheckGround();
+        Move();
+        UpdateView();
         Jump();
         Reverse();
     }
@@ -62,20 +70,46 @@ public class PlayerController : MonoBehaviour
         if (context.performed) isReverseReserve = true;
     }
 
+    private void OnCollisionEnter2D(Collision2D collision)
+    {
+        if (collision.gameObject.CompareTag("Enemy"))
+        {
+            GameOver();
+        }
+    }
+
+    private void OnTriggerEnter2D(Collider2D collision)
+    {
+        if (collision.gameObject.CompareTag("Goal"))
+        {
+            GameClear();
+        }
+    }
+
+    private void GameClear()
+    {
+        gameclearText.gameObject.SetActive(true);
+    }
+
+    private void GameOver()
+    {
+        gameoverText.gameObject.SetActive(true);
+    }
+
     private void Move()
     {
         if (!isGround) return;
 
         var currentVelocity = rb2d.linearVelocity;
 
-        var newVelocity = new Vector2(moveDirection * moveSpeed * Time.deltaTime, currentVelocity.y);
+        var newVelocity = new Vector2(moveDirection * moveSpeed, currentVelocity.y);
 
         rb2d.linearVelocity = newVelocity;
     }
 
     private void Jump()
     {
-        if (!isJumpReserve) return;
+        if (!isJumpReserve || !CheckGround()) return;
         isGround = false;
         isJumpReserve = false;
 
@@ -93,14 +127,34 @@ public class PlayerController : MonoBehaviour
         FlipAnimation(this.GetCancellationTokenOnDestroy()).Forget();
     }
 
+    private void UpdateView()
+    {
+        if (moveDirection == 0) return;
+
+        var absScaleX = Mathf.Abs(transform.localScale.x);
+
+        var newScale = transform.localScale;
+        newScale.x = absScaleX * moveDirection;
+
+        transform.localScale = newScale;
+    }
+
     private bool CheckGround()
     {
+        var box = new Vector2(
+            Mathf.Abs(transform.localScale.x) * 0.75f,
+            Mathf.Abs(transform.localScale.y) * 0.5f
+        );
+
+        var origin = transform.position;
+        origin.y -= box.y * 0.5f;
+
         RaycastHit2D hit = Physics2D.BoxCast(
-            transform.position,
-            transform.localScale * 0.99f,
+            origin,
+            box,
             0f,
             Vector2.down,
-            0.02f,
+            0.1f,
             groundLayer);
 
         isGround = hit.collider != null;
@@ -117,7 +171,16 @@ public class PlayerController : MonoBehaviour
 
         try
         {
-            Vector3 startScale = worldTransform.localScale;
+            // 親の生成.
+            var flipParent = new GameObject("FlipParent");
+            var parentTransform = flipParent.transform;
+
+            parentTransform.position = transform.position;
+
+            worldTransform.SetParent(parentTransform, true);
+
+            // アニメーションの設定.
+            Vector3 startScale = parentTransform.localScale;
 
             Vector3 endScale = startScale;
             endScale.y *= -1f;
@@ -131,12 +194,16 @@ public class PlayerController : MonoBehaviour
 
                 float t = Mathf.Clamp01(timer / duration);
 
-                worldTransform.localScale = Vector3.Lerp(startScale, endScale, t);
+                parentTransform.localScale = Vector3.Lerp(startScale, endScale, t);
 
                 await UniTask.Yield(PlayerLoopTiming.Update, token);
             }
 
-            worldTransform.localScale = endScale;
+            parentTransform.localScale = endScale;
+
+            worldTransform.SetParent(null, true);
+
+            Destroy(flipParent);
         }
         finally
         {
