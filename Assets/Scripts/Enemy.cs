@@ -48,7 +48,17 @@ public class Enemy : MonoBehaviour
 
                 rb2d.linearVelocity = newVelocity;
 
-                await UniTask.Yield(PlayerLoopTiming.Update, token);
+                Vector3 scale = transform.localScale;
+
+                scale.y = Mathf.Sign(transform.parent.lossyScale.y);
+
+                transform.localScale = new Vector3(
+                    transform.localScale.x,
+                    scale.y,
+                    transform.localScale.z);
+            
+
+                            await UniTask.Yield(PlayerLoopTiming.Update, token);
             }
         }
     }
