@@ -1,7 +1,5 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
-using Cysharp.Threading;
-using R3;
 using Cysharp.Threading.Tasks;
 using System.Threading;
 using UnityEngine.UI;
@@ -33,6 +31,19 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private Text gameoverText;
     [SerializeField] private Text gameclearText;
 
+    [SerializeField] private Image spaceDark;
+    [SerializeField] private Image spaceLight;
+
+    [SerializeField] private InputActionReference holdAction;
+
+    [SerializeField] private Image aDark;
+    [SerializeField] private Image aLight;
+
+    [SerializeField] private Image dDark;
+    [SerializeField] private Image dLight;
+
+    private bool canMove;
+
     private void Awake()
     {
         rb2d = GetComponent<Rigidbody2D>();
@@ -42,10 +53,37 @@ public class PlayerController : MonoBehaviour
 
         gameoverText.gameObject.SetActive(false);
         gameclearText.gameObject.SetActive(false);
+
+        canMove = true;
+    }
+
+    private void Update()
+    {
+        float progress = holdAction.action.GetTimeoutCompletionPercentage();
+        UpdateGauge(progress);
+
+        if (moveDirection < 0)
+        {
+            aDark.fillAmount = 0;
+            aLight.fillAmount = 1;
+        }
+        else if (moveDirection > 0)
+        {
+            dDark.fillAmount = 0;
+            dLight.fillAmount = 1;
+        }
+        else
+        {
+            aDark.fillAmount = 1;
+            aLight.fillAmount = 0;
+            dDark.fillAmount = 1;
+            dLight.fillAmount = 0;
+        }
     }
 
     private void FixedUpdate()
     {
+        if (!canMove) return;
         CheckGround();
         Move();
         UpdateView();
@@ -86,14 +124,22 @@ public class PlayerController : MonoBehaviour
         }
     }
 
+    private void UpdateGauge(float progress)
+    {
+        spaceDark.fillAmount = 1f - progress;
+        spaceLight.fillAmount = progress;
+    }
+
     private void GameClear()
     {
         gameclearText.gameObject.SetActive(true);
+        canMove = false;
     }
 
     private void GameOver()
     {
         gameoverText.gameObject.SetActive(true);
+        canMove = false;
     }
 
     private void Move()
